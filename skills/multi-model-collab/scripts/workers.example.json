@@ -1,0 +1,28 @@
+{
+  "_说明": "复制到 ~/.multi-model-collab/workers.json 再按需修改；以下划线开头的键会被忽略。下面三个例子未经作者实测，参数以各工具当前版本的 --help 为准。",
+  "workers": {
+    "gemini": {
+      "_说明": "Google Gemini CLI（与 agy 是不同的工具）。只读示例。",
+      "bin": "gemini",
+      "family": "gemini",
+      "cmd": ["{bin}", "-p", "{prompt}"],
+      "model_args": ["-m", "{model}"],
+      "parse": "text"
+    },
+    "local": {
+      "_说明": "本地模型（Ollama）。只适合简单的文本活，不能读写文件；派单时必须加 --model（例如 --model qwen3）。",
+      "bin": "ollama",
+      "family": "local",
+      "cmd": ["{bin}", "run", "{model}", "{prompt}"],
+      "model_args": [],
+      "parse": "text"
+    },
+    "grok": {
+      "_说明": "自己写的 Grok 小脚本：收任务书，打印答案，退出码 0 表示成功。",
+      "bin": "~/bin/grok-ask",
+      "family": "xai",
+      "cmd": ["{bin}", "{prompt}"],
+      "parse": "text"
+    }
+  }
+}
