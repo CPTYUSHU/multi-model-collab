@@ -114,6 +114,8 @@ class CollabTest(unittest.TestCase):
         self.assertIn("--resume conv-1", out)
         self.assertIsNone(self.calls()[0]["token"])                  # Claude 令牌不给别家
         self.assertIn("不要运行任何终端命令", a[1])                    # agy 只读时的额外说明
+        self.assertIn("【文件清单】", a[1])                             # 计划模式下 agy 不能自己列目录
+        self.assertIn("a.txt", a[1].split("【文件清单】")[1])
         self.assertEqual(self.calls()[0]["depth"], "1")
 
     def test_agy_edit_lists_changed_files(self):

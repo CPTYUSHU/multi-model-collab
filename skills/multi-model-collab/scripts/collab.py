@@ -85,12 +85,15 @@ PRESETS: dict = {
         "cmd": ["{bin}", "-p", "{prompt}", "--output-format", "json"],
         # 不加 --mode 时 agy 会自动执行终端命令（实测能建文件），只读必须用 plan 模式
         "ask_args": ["--mode", "plan"],
+        # 计划模式下 agy 只有 read_file：不能列目录、不能搜索，终端命令一跑就被拒、整轮作废（1.5.28 实测）
         "ask_note": {
-            "zh": "你现在处在只读的计划模式，终端命令一律会被拒绝，而且一被拒绝整轮就作废："
-                  "读文件、列目录、搜索都用你自带的文件工具，不要运行任何终端命令。",
-            "en": "You are in read-only plan mode: every terminal command is denied, and a denial ends the whole "
-                  "turn. Use your built-in file tools to read, list and search; do not run terminal commands. ",
+            "zh": "你现在处在只读的计划模式，只能用 read_file 读文件；终端命令一律会被拒绝，而且一被拒绝整轮就作废，"
+                  "所以不要运行任何终端命令。按任务书和后面附的文件清单里的路径读；还需要别的文件，就在回答里写明要哪些。",
+            "en": "You are in read-only plan mode and can only read files with read_file. Every terminal command is "
+                  "denied, and a denial ends the whole turn, so do not run terminal commands. Read the paths given in "
+                  "the brief and in the file list below; if you need other files, say which ones in your answer. ",
         },
+        "file_list": True,
         "edit_args": ["--mode", "accept-edits"],
         "model_args": ["--model", "{model}"],
         "effort_args": ["--effort", "{effort}"],
@@ -136,6 +139,7 @@ PRESETS: dict = {
         "version_cmd": ["{bin}", "--version"],
     },
 }
+FILE_LIST_LIMIT = 300
 TEMPLATE_KEYS = ("cmd", "ask_args", "edit_args", "model_args", "effort_args", "resume_args", "add_dir_args",
                  "tail", "version_cmd", "quota_cmd")
 PLACEHOLDERS = ("bin", "prompt", "model", "effort", "session", "out_file", "cd", "dir")
@@ -533,6 +537,33 @@ def build_command(w: dict, job: Job, path: str, prompt: str, out_file: Path, bri
     return cmd
 
 
+def file_list(root: Path, lang: str, limit: int = FILE_LIST_LIMIT) -> str:
+    """给不能自己列目录的执行者附一份文件清单（git 仓库用 git ls-files，否则遍历，跳过隐藏目录）。"""
+    files: list = []
+    try:
+        p = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files"], cwd=str(root), capture_output=True,
+                           text=True, timeout=30)
+        if p.returncode == 0:
+            files = [x for x in p.stdout.splitlines() if x.strip()]
+    except (OSError, subprocess.TimeoutExpired):
+        files = []
+    if not files:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__"))
+            files += [os.path.relpath(os.path.join(dirpath, f), root) for f in sorted(filenames) if not f.startswith(".")]
+            if len(files) > limit:
+                break
+    if not files:
+        return ""
+    if lang == "en":
+        head = f"\n\n[File list] Root: {root} (relative paths; join them with the root to read)\n"
+        more = "\n... more files not listed; name the folders you need in your answer" if len(files) > limit else ""
+    else:
+        head = f"\n\n【文件清单】根目录：{root}（下面是相对路径，读的时候拼成绝对路径）\n"
+        more = "\n……还有文件没列出，需要时在回答里写明要看哪个目录" if len(files) > limit else ""
+    return head + "\n".join(files[:limit]) + more
+
+
 def private_dir(d: Path) -> None:
     d.mkdir(parents=True, exist_ok=True)
     if os.name == "posix":
@@ -568,6 +599,8 @@ def run_job(job: Job, workers: dict, lang: str) -> dict:
     if note:
         rule += note
     prompt = job.task if job.raw else t["preamble"].format(mode=job.mode, rule=rule) + job.task
+    if w.get("file_list") and job.mode != "edit" and not job.resume and not job.raw:
+        prompt += file_list(job.cd, lang)
     if prompt.startswith("-"):           # 以减号开头会被当成命令行选项
         prompt = " " + prompt
     rec = new_record(job)
