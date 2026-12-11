@@ -98,13 +98,126 @@ codex exec --skip-git-repo-check -C <目录> -s workspace-write -o answer.txt "<
 - 改文件模式下，Codex 自己会在沙箱里跑命令。如果你要求"不跑测试"，要在任务书里写明。
 - 报 `model is not supported when using Codex with a ChatGPT account` 时，说明配置里的默认模型对你的账号不开放，用 `-m` 换一个能用的。
 
-## Grok（实时信息）
+## grok（Grok 实时信息调研）
 
-本仓库没有内置 Grok 执行者，因为没有通用的官方命令行。接入办法有两种：
-1. 用 xAI 的 API 写一个小脚本：从参数接收问题，把答案打印到标准输出，退出码 0 表示成功。然后按下面"自定义执行者"的格式登记。
-2. 如果你已经有能自动收发的 Grok 机器人或桥接工具，同样包一层命令行，再登记成自定义执行者。
+内置的 `grok` 执行者调用随附的 `scripts/grok_research.py`：把调研题经 Grok Bot 例程的 Webhook 发过去，Grok 查完把回答写进你电脑上的一个文件，脚本读到后打印出来。主控像派别家一样派：
 
-接口约定很简单：**命令行收任务书，标准输出给答案，退出码 0 表示成功。**
+```bash
+python3 "$S" run grok "X 上这周怎么评价某某新版本？要 5 条有代表性的帖子，附链接和发帖时间"
+```
+
+- 适合 X（推特）上的讨论、新闻热点、政策和法规动态、舆情、竞品动态。
+- 只读，而且读不到你的项目文件：要它参考的内容直接写进任务书（敏感材料不写）。
+- 一般几分钟到十几分钟回来（作者实测 5 到 15 分钟）。经 `collab.py` 派单时，等到派单超时（`--timeout`，默认 30 分钟）前 30 秒；单独用 `grok_research.py` 时等 20 分钟；环境变量 `COLLAB_GROK_WAIT` 可以改。没等到时结果里有调研单号和 `collect` 命令，过一会儿再收，**不要重发**：题已经发出去了，Grok 在云端照样查，重发只会多占每小时的次数。
+
+**准备（每台电脑做一次）：**
+
+1. **订阅。** Grok Bot 包含在 X Subscription 的 Premium、Super、Ultra 套餐里，Plus 和免费版没有；老的 Grok Build 付费个人套餐和 Teams 也带（官方 FAQ，2026-12-11 核对）。例程和 Webhook 触发器的文档没写要更高的档位，按理所有带 Grok Bot 的套餐都能用，**待确认**。
+2. **装桌面端。** 在跑主控的这台电脑上装 Grok Bot 桌面端并登录（macOS、Windows、Linux 都有）。
+3. **允许它在这台电脑上执行。** Grok 要在你电脑上把回答写进文件，例程本身跑在 Grok 的云端，写本机文件要经桌面端。设置在桌面端 Settings → Computer → Your computer → Execution on this computer，默认是 Ask every time（每条命令都要你批准）。例程是无人值守跑的：官方说后台工作弹出的批准卡 30 分钟后过期、那一步不执行，本机执行是不是同样处理，文档没写，**待确认**。想全自动就要设成 Always allow。**这等于允许这个 Bot 在你电脑上跑命令**，只对专门用来调研、你信任的 Bot 这样设；不想放开就用下面的 xAI API 接法。
+4. **建例程。** 建一个专门接调研的 Bot（不要和管别的事的 Bot 混用），在对话里让它建一个例程、加上 Webhook 触发器，例程指令贴这段：
+   ```
+   这个例程由 Webhook 触发。请求体是 JSON：task_id（调研单号）、title（标题）、text（调研题和调研规矩）、reply_to（回答文件在我电脑上的绝对路径）。
+   照 text 去查，查完用 Markdown 把完整回答写进 reply_to 那个文件（UTF-8），然后结束。
+   写不了我电脑上的文件时，把回答发在这个对话里，并附一个名叫 <task_id>.md 的文件。
+   除此之外不做别的事：不改我电脑上的其他文件，不对外发消息，不花钱。
+   ```
+5. **拿地址和 key。** 在桌面端打开这个例程，Webhook 一栏里有 POST 地址和 key，各有复制按钮。
+6. **存到本机。** 在你自己的终端里运行下面的命令，按提示粘贴（key 不显示）。**地址和 key 不要贴进任何 AI 对话。**
+   ```bash
+   python3 <本技能目录>/scripts/grok_research.py setup
+   ```
+   存在 `~/.multi-model-collab/grok.json`，权限 600。也可以改用环境变量 `COLLAB_GROK_URL` 和 `COLLAB_GROK_KEY`，环境变量优先。
+7. **试一下。** `collab.py doctor` 里 grok 一行显示"已配置"；再派一单 `run grok "只回复 OK，不用查资料"`。
+
+**脚本做了什么：**
+- 发出的 JSON 有 `task_id`、`title`、`text`、`reply_to` 四个字段。官方只说 JSON 请求体会和例程指令一起交给 Bot，没规定字段名；这四个字段是本仓库的约定，靠第 4 步的例程指令解释。
+- `text` 是任务书加一段调研规矩：出处链接和查询日期、X 帖子链接和发帖时间、拿不准写"待确认"、只写回答文件、不对外发、不花钱。
+- 回答文件在 `~/.multi-model-collab/grok/<调研单号>.md`，目录只有你自己能读。
+- Grok 没写成文件时，脚本会去本机 Grok Bot 桌面端的聊天缓存里，找附了 `<调研单号>.md` 的那一轮回答。**这个缓存格式没有公开文档**，是作者在 macOS 版上看出来的，桌面端升级后可能失效；失效时只是收不回，不会出错。缓存位置可用 `COLLAB_GROK_CACHE_DIR` 指定。
+- 只发 https（http 只允许发到本机回环地址，且不走代理），不跟跳转（免得 key 被带到别的网址）。地址和 key 不打印、不写进记录目录，也不传给别的执行者；报错原文里出现地址或 key 会先抹掉。
+- 回答文件只读普通文件，不跟符号链接，最多读 2 MB：Grok 读的网页和帖子不可信，万一被诱导把回答文件做成指向密钥的链接，也读不出东西。
+- 官方限额：每个例程每小时 200 次，所有例程合计每小时 300 次，超了不重试。
+
+**单独用和退出码：**
+
+```bash
+python3 <本技能目录>/scripts/grok_research.py ask "<调研题>"       # 发题并等回答
+python3 <本技能目录>/scripts/grok_research.py collect <调研单号>    # 过一会儿再收
+python3 <本技能目录>/scripts/grok_research.py check                 # 看配好没有（不打印地址和 key）
+```
+
+退出码：0 收到回答；3 题已发出、还没收到回答（输出里有 `collect` 命令）；5 没发出去（地址、key、限额、网络）；2 没配置或用法不对。
+
+**待确认：**
+- 例程和 Webhook 触发器是不是所有带 Grok Bot 的套餐都能用。
+- 无人值守的例程要在本机写文件时，桌面端是否必须开着。作者在 macOS 上用同样请求格式的自用版本，2026-12-10 连续 3 次都把回答写回了本机文件（当时没有专门记录桌面端开没开）。本仓库的 `grok_research.py` 只用假 Webhook 测过，没有接真的 Grok 跑过。
+- Windows、Linux 上没有实测。
+
+### 备选：用 xAI API 写一个小脚本
+
+不想装桌面端、不想放开本机执行时，可以直接调 xAI API。要在 console.x.ai 建 API key，按量计费；Grok 或 X 的订阅能不能抵 API 费用，官方文档没写，**待确认**。xAI 的网页搜索和 X 搜索是 Responses API（`https://api.x.ai/v1/responses`）里的内置工具 `web_search`、`x_search`，由 xAI 在服务端执行。
+
+价格（官方定价页，2026-12-11 核对）：`web_search` 每千次 5 美元；`x_search` 按抓到的内容计，每千条帖子 5 美元、每千个用户资料 10 美元；另按模型 token 计费（grok-4.7 每百万 token 输入 2 美元、输出 6 美元，提示超过 20 万 token 后翻倍）。
+
+把下面的脚本存成 `~/bin/grok-api` 并加上执行权限（`chmod +x ~/bin/grok-api`），在环境变量里设 `XAI_API_KEY`，再按 `scripts/workers.example.json` 里的 `grok-api` 登记成自定义执行者，派单用 `run grok-api "调研题"`。Windows 上把 `bin` 写成 `py`，`cmd` 写成 `["{bin}", "C:/路径/grok-api", "{prompt}"]`。
+
+```python
+#!/usr/bin/env python3
+"""grok-api：用 xAI API 查实时信息（网页搜索 + X 搜索）。参数是问题，打印回答，退出码 0 表示成功。
+需要环境变量 XAI_API_KEY（在 console.x.ai 创建）；可选 XAI_MODEL（默认 grok-4.7）。"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+RULES = ("\n\n每条结论给出处链接和查询日期；X 上的内容给帖子链接和发帖时间；"
+         "拿不准的写「待确认」，不编数字、案例和引用。")
+
+
+def main() -> int:
+    key = os.environ.get("XAI_API_KEY", "")
+    if len(sys.argv) != 2 or not key:
+        print('错误：用法 grok-api "<问题>"，并先设环境变量 XAI_API_KEY', file=sys.stderr)
+        return 2
+    body = {"model": os.environ.get("XAI_MODEL", "grok-4.7"),
+            "input": [{"role": "user", "content": sys.argv[1] + RULES}],
+            "tools": [{"type": "web_search"}, {"type": "x_search"}]}
+    req = urllib.request.Request(
+        os.environ.get("XAI_BASE_URL", "https://api.x.ai/v1") + "/responses",
+        data=json.dumps(body).encode("utf-8"), method="POST",
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            data = json.load(resp)
+    except urllib.error.HTTPError as e:
+        print(f"错误：HTTP {e.code} {e.read()[:300].decode('utf-8', 'replace')}", file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f"错误：{e}", file=sys.stderr)
+        return 1
+    text = "".join(part.get("text", "")
+                   for item in data.get("output", []) if item.get("type") == "message"
+                   for part in item.get("content", []) if part.get("type") == "output_text").strip()
+    if not text:
+        print("错误：回答是空的", file=sys.stderr)
+        return 1
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+- 回答里默认带行内引用（`[[1]](网址)` 这种）。X 搜索还能限定账号和日期范围（`allowed_x_handles`、`from_date`、`to_date`），加在 `x_search` 那一项里，写法见官方文档。
+- **未实测：** 作者没有 xAI API key，这个脚本没有真调过，只用模拟服务器按官方文档的请求和返回格式核对过。模型名按文档示例写的 `grok-4.7`，用前到 docs.x.ai 核对。
+- `XAI_API_KEY` 放在环境变量里时，别的执行者也读得到；在意的话改成让脚本从只有你能读的文件里取。
+
+出处：Grok Bot 的[例程触发器](https://docs.grok.com/grok-bot/routine-triggers)、[电脑和应用](https://docs.grok.com/grok-bot/computer-and-apps)、[审批与自动审核](https://docs.grok.com/grok-bot/security/approvals-and-auto-review)、[FAQ](https://docs.grok.com/grok-bot/faq)、[X Subscription 里的 Grok Bot](https://docs.grok.com/x-subscription/grok-bot)；xAI API 的 [X 搜索](https://docs.x.ai/developers/tools/x-search)、[网页搜索](https://docs.x.ai/developers/tools/web-search)、[定价](https://docs.grok.com/developers/pricing.md)。
+
+**自己接别的 Grok 通道**（已有能自动收发的机器人或桥接工具）：包一层命令行，再按下面"自定义执行者"登记。接口约定很简单：**命令行收任务书，标准输出给答案，退出码 0 表示成功。** 登记成 `grok` 这个名字并写了 `cmd`，会整体替换内置的 grok。
 
 ## 自定义执行者
 
@@ -124,4 +237,6 @@ codex exec --skip-git-repo-check -C <目录> -s workspace-write -o answer.txt "<
 | `tail` | 否 | 放在最后的参数，比如任务书本身 |
 | `family` | 否 | 模型家族，背靠背复核时用来提醒"两家是同一家" |
 | `efforts` | 否 | 允许的力度列表 |
-| `env` | 否 | 写 `claude` 表示要清掉 Claude Code 宿主的环境变量 |
+| `env` | 否 | 写 `claude` 表示要清掉 Claude Code 宿主的环境变量，并交给它 Claude 长期令牌；写 `grok` 表示能拿到 Grok 例程的 Webhook 地址和 key（`COLLAB_GROK_URL`、`COLLAB_GROK_KEY`）。这两样别的执行者都拿不到 |
+
+执行者的环境变量里另有 `COLLAB_DEPTH`（防止层层转包）、`COLLAB_LANG`（本次派单用的说明语言 zh 或 en）和 `COLLAB_TIMEOUT`（本单的超时秒数，执行者可以赶在超时前自己收手）。

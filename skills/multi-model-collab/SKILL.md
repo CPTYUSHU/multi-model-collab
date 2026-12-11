@@ -2,9 +2,9 @@
 name: multi-model-collab
 description: 多模型协同：由当前对话里的 AI（Claude Code、Codex、Antigravity 都行）当主控，按各家模型的强项把任务同时派给 Claude、Gemini（反重力 agy）、Codex、Grok 等，让它们并行干活、背靠背互审，最后由主控汇总把关。适用：大任务拆分并行；看视频、听音频、读超长资料；关键代码、方案、对外文稿要第二意见或交叉复核；要查 X/新闻等实时信息；自己额度紧要分流。用户说"让别的模型也看看""交叉复核""派给 agy/Codex/Claude""多模型协同"时用。不用于几分钟能自己做完的小事；密钥、个人隐私、财务、人事等敏感材料不外派。
 license: MIT
-compatibility: 需要 Python 3.8+，以及至少一个执行者命令行（agy、claude、codex 或自定义）已安装并登录。
+compatibility: 需要 Python 3.8+，以及至少一个执行者命令行（agy、claude、codex 或自定义）已安装并登录；grok 执行者要先在 Grok Bot 里建例程、在本机存 Webhook 地址和 key。
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # 多模型协同
@@ -22,7 +22,7 @@ metadata:
 python3 <本技能目录>/scripts/collab.py doctor --quota
 ```
 
-本技能目录：Claude Code 是 `~/.claude/skills/multi-model-collab`，Codex 是 `~/.agents/skills/multi-model-collab`，Antigravity 是 `~/.gemini/config/skills/multi-model-collab`（项目里装的在 `.claude/skills/` 或 `.agents/skills/` 下）。没装的执行者不要派；不要假设对方装了什么。
+本技能目录：Claude Code 是 `~/.claude/skills/multi-model-collab`，Codex 是 `~/.agents/skills/multi-model-collab`，Antigravity 是 `~/.gemini/config/skills/multi-model-collab`（项目里装的在 `.claude/skills/` 或 `.agents/skills/` 下）。没装的执行者不要派；不要假设对方装了什么。grok 一行显示"已配置"才能派。
 
 ## 二、按强项分工
 
@@ -37,7 +37,7 @@ python3 <本技能目录>/scripts/collab.py doctor --quota
 | 找 bug、安全审计 | 两家背靠背 | 各自都会抓到对方漏掉的问题 |
 | 数学、科学计算 | 主控算，另一家复核 | |
 | 需求和"不做清单"都写清的成块开发、批量单测、依赖升级、文档更新 | agy 或 Codex | 回来逐行审 |
-| X（推特）、新闻、政策、舆情等实时信息 | Grok | 需要你自己接一个通道，见 workers.md |
+| X（推特）、新闻、政策、舆情等实时信息 | Grok（`run grok`） | 经 Grok Bot 例程的 Webhook 派题、自动收回；要先配置，见 workers.md。回来的数字和引用回原始出处核对 |
 | 网上查得到的官方文档、价格页、标准原文核对 | agy（自带谷歌搜索），或主控自己的联网工具 | |
 | 边界清楚、好检查的杂活 | 另一家的快模型（如 agy 的 Hydrogen），或宿主家族的小模型 | 顺便分摊额度 |
 | 几分钟能做完的小改动 | 主控自己 | 派出去的沟通成本更高 |
@@ -61,9 +61,11 @@ python3 "$S" run codex @brief.md --model <模型> --effort high     # 任务书�
 python3 "$S" fanout plan.json                                    # 按计划并行派多单
 python3 "$S" review "审阅任务书" --workers agy,codex --cd <目录>   # 背靠背复核
 python3 "$S" run agy "返工意见" --resume <会话号> --edit            # 接着上次的会话返工
+python3 "$S" run grok "调研题"                                    # 实时信息：X、新闻、政策、舆情
 ```
 
 - Windows 上把 `python3` 换成 `py`（或 `python`）。
+- grok 只读，也读不到本机文件：要它参考的内容写进任务书。一般几分钟到十几分钟回来；没等到时结果里有 `collect` 命令，过一会儿再收。
 - 脚本会在任务书前面加一段说明（模式、不许做什么、怎么交回），`--raw` 可以去掉。
 - 只读单默认会检查仓库有没有被改动，改了会在结果里标出来。
 - 每单的任务书、原始输出和结果都存在 `~/.multi-model-collab/runs/` 下，方便追查。

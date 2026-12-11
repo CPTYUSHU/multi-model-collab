@@ -17,9 +17,9 @@
       "model_args": [],
       "parse": "text"
     },
-    "grok": {
-      "_说明": "自己写的 Grok 小脚本：收任务书，打印答案，退出码 0 表示成功。",
-      "bin": "~/bin/grok-ask",
+    "grok-api": {
+      "_说明": "用 xAI API 查实时信息的小脚本，脚本正文见 references/workers.md 的 Grok 一节；要设环境变量 XAI_API_KEY。内置的 grok 走 Grok Bot 例程，不用在这里登记。",
+      "bin": "~/bin/grok-api",
       "family": "xai",
       "cmd": ["{bin}", "{prompt}"],
       "parse": "text"

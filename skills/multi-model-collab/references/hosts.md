@@ -15,7 +15,7 @@
 
 - **安装位置：** `~/.agents/skills/multi-model-collab/`（全局），或仓库里的 `.agents/skills/multi-model-collab/`。较早的版本用 `~/.codex/skills/`。
 - **使用：** 任务匹配时会自动选用；也可以输入 `$multi-model-collab` 主动调用，或用 `/skills` 查看。
-- **沙箱（最常见的卡点）：** 调 agy、claude 要联网，还要读它们在家目录下的登录信息，这些在 Codex 默认的沙箱里通常做不到。第一次派单时 Codex 会请求在沙箱外运行，批准即可。只在你信任的目录里才考虑放宽整个会话的沙箱。
+- **沙箱（最常见的卡点）：** 调 agy、claude、grok 要联网，还要读它们在家目录下的登录信息和配置，这些在 Codex 默认的沙箱里通常做不到。第一次派单时 Codex 会请求在沙箱外运行，批准即可。只在你信任的目录里才考虑放宽整个会话的沙箱。
 - **同家族：** 不要用 `collab.py run codex` 派给 Codex 自己。
 - **额度：** 输入 `/status` 查看（以你的版本为准）。
 

@@ -9,6 +9,7 @@
   python3 collab.py run agy "任务书" [--edit] [--model M] [--effort E] [--cd 目录]
   python3 collab.py fanout plan.json [--max-parallel 3]
   python3 collab.py review "审阅任务书" --workers agy,codex [--cd 目录]
+  python3 collab.py run grok "调研题"      # 实时信息调研，经 Grok Bot 例程的 Webhook（要先配置，见 grok_research.py）
 
 任务书可以写成 @文件路径（从文件读）或 -（从标准输入读）。
 """
@@ -30,7 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 COLLAB_HOME = Path(os.environ.get("COLLAB_HOME") or "~/.multi-model-collab").expanduser()
 DEFAULT_TIMEOUT = 1800
 ARG_LIMIT = 24000          # 任务书再长就落盘让执行者自己读（Windows 命令行上限约 32K 字符）
@@ -75,6 +76,9 @@ TEXT = {
         "longbrief": "The full brief is in this file. Read all of it first, then do what it says: {path}",
     },
 }
+
+# 随附的 Grok 调研脚本；路径里的花括号要转义，免得被当成模板占位符
+GROK_SCRIPT = str(Path(__file__).resolve().with_name("grok_research.py")).replace("{", "{{").replace("}", "}}")
 
 # 内置执行者。模板里的 {bin} {prompt} {model} {effort} {session} {out_file} {cd} {dir} 会被替换。
 PRESETS: dict = {
@@ -138,6 +142,23 @@ PRESETS: dict = {
         "parse": "file",
         "version_cmd": ["{bin}", "--version"],
     },
+    # Grok 没有通用的官方命令行，用随附的 grok_research.py：经 Grok Bot 例程的 Webhook 发题，等 Grok 把回答写回本机
+    "grok": {
+        "bin": sys.executable or "python3",
+        "family": "xai",
+        "about": "Grok 实时信息调研（经 Grok Bot 例程的 Webhook 发题、自动收回答案；要先配置，见 references/workers.md）",
+        "cmd": ["{bin}", GROK_SCRIPT, "ask", "{prompt}"],
+        "ask_note": {
+            "zh": "你的活是查公开的实时信息（X、新闻、政策、舆情等），不读也不改这台电脑上的项目文件。"
+                  "唯一的例外：按后面的【调研规矩】把回答写进指定的回答文件。",
+            "en": "Your job is to research public, real-time information (X, news, policy, public sentiment). Do not "
+                  "read or change project files on this computer. The one exception: write your answer to the reply "
+                  "file named in the research rules below. ",
+        },
+        "env": "grok",
+        "parse": "text",
+        "version_cmd": ["{bin}", GROK_SCRIPT, "check"],
+    },
 }
 FILE_LIST_LIMIT = 300
 TEMPLATE_KEYS = ("cmd", "ask_args", "edit_args", "model_args", "effort_args", "resume_args", "add_dir_args",
@@ -149,6 +170,7 @@ HOST_ENV_PREFIXES = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_SSH_", "CLAUDE_AGENT_
 HOST_ENV_NAMES = {"CLAUDE_PID", "CLAUDE_EFFORT"}
 KEEP_ENV = {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
 CLAUDE_SECRETS = ("CLAUDE_CODE_OAUTH_TOKEN", "COLLAB_CLAUDE_TOKEN_FILE")
+GROK_SECRETS = ("COLLAB_GROK_URL", "COLLAB_GROK_KEY")
 
 ACTIVE: set = set()
 ACTIVE_LOCK = threading.Lock()
@@ -229,6 +251,9 @@ def worker_env(w: dict) -> dict:
                 pass
     else:
         for k in CLAUDE_SECRETS:         # Claude 的长期令牌不给别家执行者
+            env.pop(k, None)
+    if w.get("env") != "grok":
+        for k in GROK_SECRETS:           # Grok 例程的 Webhook 地址和 key 只给 grok 执行者
             env.pop(k, None)
     return env
 
@@ -484,6 +509,8 @@ def parse_output(kind: str, rc, so: str, se: str, out_file: Path) -> tuple:
 
 def failure_hint(worker: str, rc, so: str, se: str) -> str:
     low = (so + "\n" + se).lower()
+    if worker == "grok":
+        return grok_hint(rc, so + "\n" + se)
     if rc is None:
         return "超时，已停掉。活太大就拆小，或用 --timeout 放宽。"
     if "headless mode cannot prompt" in low or "no output produced" in low or '"denied_actions"' in low:
@@ -500,6 +527,20 @@ def failure_hint(worker: str, rc, so: str, se: str) -> str:
         return f"{worker} 没登录或登录失效。{extra}"
     if "model" in low and ("not supported" in low or "not found" in low or "does not exist" in low):
         return f"{worker} 不支持这个模型，或你的账号用不了它。用 --model 换一个你账号能用的模型。"
+    return ""
+
+
+def grok_hint(rc, text: str) -> str:
+    """grok 的题发出去以后 Grok 在云端照样查，停掉本地进程不会撤回；提醒主控按单号收，别重发、白占每小时次数。"""
+    sent = "调研单号" in text
+    if rc is None:
+        return ("等太久被停掉了。" + ("题已经发给 Grok，它可能还在查：按下面原话里的 collect 命令过一会儿再收，不要重发。"
+                                 if sent else "题可能没发出去，看下面的原话。"))
+    if rc == 3:
+        return "Grok 还在查，题已经发出去了：过一会儿按下面的 collect 命令收，不要重发。"
+    if re.search(r"\bHTTP 40[13]\b", text):
+        return ("Grok 例程不认这个 Webhook key（可能换过了）。请你本人在自己的终端里重新运行 "
+                "grok_research.py setup，或更新环境变量 COLLAB_GROK_KEY；key 不要贴进对话。")
     return ""
 
 
@@ -636,7 +677,10 @@ def run_job(job: Job, workers: dict, lang: str) -> dict:
     try:
         before = snapshot(root) if job.check_changes else None
         start = time.time()
-        rc, so, se = run_proc(cmd, job.cd, rec, job.timeout, worker_env(w))
+        env = worker_env(w)
+        env["COLLAB_LANG"] = lang                    # 随附脚本（如 grok_research.py）按它选说明的语言
+        env["COLLAB_TIMEOUT"] = str(job.timeout)     # 让它赶在超时前自己收手、交回进度
+        rc, so, se = run_proc(cmd, job.cd, rec, job.timeout, env)
         after = snapshot(root) if job.check_changes else None
     finally:
         if lock:
