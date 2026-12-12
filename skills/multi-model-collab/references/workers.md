@@ -38,6 +38,8 @@ agy -p "<返工意见>" --conversation <会话号> --output-format json     # �
 
 **写法规则：** 名字里已经带档位的（`…-high`）不能再加 `--effort`，会直接报错。要用 `--effort` 就写不带档位的名字（`--model gemini-4-hydrogen --effort low`）。Carbon 只有 low / medium / high 三档。
 
+**改默认模型：** 在 `~/.gemini/antigravity-cli/settings.json` 里加一项 `"model"`，填 `/model` 菜单里的显示名，比如 `"model": "Gemini 4 Neon (XHigh)"`（1.5.30 版实测生效）。
+
 **多模态：**
 - 图片、PDF、视频、音频都能直接读：在任务书里写"用 read_file 读 <绝对路径>"。
 - **读 mp4 只拿到画面，拿不到声音。** 要听声音，先抽音轨，再把视频和音频一起交给它：
@@ -84,19 +86,24 @@ claude -p "<任务书>" --output-format json --permission-mode dontAsk \
 
 **准备：** 安装 Codex 命令行，运行 `codex login` 登录；或者设置环境变量 `CODEX_API_KEY`。
 
-**命令（参数按 0.167 版的 `codex exec --help` 核对过）：**
+**命令（参数按 0.177.3 版的 `codex exec --help` 核对过，作者实测跑通）：**
 
 ```bash
 codex exec --skip-git-repo-check -C <目录> -s read-only -o answer.txt "<任务书>"        # 只读
 codex exec --skip-git-repo-check -C <目录> -s workspace-write -o answer.txt "<任务书>"  # 允许改文件
 # 选模型：-m <模型>；力度：-c model_reasoning_effort="high"
 # 接着之前的会话：codex exec [上面的选项] resume <会话号> "<返工意见>"
+# 附图片、视频或音频：-i <文件>（可以写多个）
+# 联网搜索：codex --search exec …（--search 写在 exec 前面）
 ```
 
 - `-o` 把最后一条回答写进文件，比解析终端输出可靠。会话号在输出开头的 `session id:` 一行。
 - 需要结构化结果时可以加 `--output-schema <JSON Schema 文件>`。
 - 改文件模式下，Codex 自己会在沙箱里跑命令。如果你要求"不跑测试"，要在任务书里写明。
 - 报 `model is not supported when using Codex with a ChatGPT account` 时，说明配置里的默认模型对你的账号不开放，用 `-m` 换一个能用的。
+- 0.177.3 版的默认模型是 GPT-6.3 Astra，力度可选 low、medium、high、xhigh、max、ultra、persistent。
+- **看视频、听音频（0.177.3 实测）：** `-i` 原本是附图片的参数，附 mp4、mp3 也能用，画面和声音它都能直接读。不附件、只在任务书里写文件路径也行，它会自己处理；经 `collab.py` 只读派单就是这样，实测答对。中文语音和其他平台没测。
+- **联网搜索：** 加 `--search` 用实时搜索，或在 `config.toml` 里设 `web_search = "live"`；不设时用的是缓存的搜索结果（官方文档）。`collab.py` 没有封装这个开关，需要时直接调命令行。
 
 ## grok（Grok 实时信息调研）
 

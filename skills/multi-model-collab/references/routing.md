@@ -1,6 +1,6 @@
 # 模型画像与选型依据
 
-> 数据截至 2026-12-10。模型几个月就换一代，用之前到出处核对一下；发现过时欢迎提 PR。
+> 数据截至 2026-12-12。模型几个月就换一代，用之前到出处核对一下；发现过时欢迎提 PR。
 > "已核对"表示作者对照过原始页面；"第三方"表示来自开发者实测或社区榜单，没有逐一复现。
 
 ## 一、各家擅长什么
@@ -49,9 +49,30 @@ X（推特）上的讨论、新闻热点、政策和法规动态、舆情、竞�
 - 一两次网页搜索就能确认的简单事实，主控自己查更快，不用派。
 - 调研题只写要查的公开问题，不附内部材料。
 
-### OpenAI / Codex
+### OpenAI / Codex（GPT-6.3 Astra，2026-12-11 发布）
 
-作者没有做过系统对比，这一节暂时空着，欢迎 PR。在补上之前，可以先把 Codex 当成又一家独立的实现者和审阅者：派同样的活，用背靠背复核比较它和别家的结果。
+| 能力 | 数据 | 来源 |
+|---|---|---|
+| 编码代理 | Terminal-Bench 4.1：GPT-6.3 Astra 67.3%，Claude Opus 5.5 和 Fable 5.2 都是 65.8%，Gemini 4 Neon 61.2%。代码迁移（Vals Code Migration v1.1）：89.6%，Opus 80.5%，Fable 85.8%，Neon 75.8% | OpenAI 发布文章（已核对） |
+| 科研 | Terminal-Bench-Science 0.1：78.9%，Opus 63.3%，Fable 74.6%，Neon 70.5% | 同上（已核对） |
+| 数据分析 | Data Science：51.0%，Opus 38.9%，Fable 43.5%，Neon 45.7% | 同上；这是 OpenAI 的内部评测 |
+| 综合 | Artificial Analysis 智能指数 64.0，Fable 5.2 是 64.8，Neon 61.5 | 同上（已核对） |
+| 研究生级理科题 | GPQA Diamond（不用工具）96.6%，比上一代 GPT-6.2 Astra 的 97.0% 略低 | OpenAI 系统卡（已核对） |
+| 幻觉 | Artificial Analysis 测的知识类幻觉率 64%，Fable 5.2 是 59% | 第三方 |
+| 长视频理解 | LVBench 90.6% | 第三方报道；OpenAI 页面提到这项评测，但没写分数 |
+| 上下文 | Codex 里默认 272K token | Codex 0.177.3 的本机模型目录 |
+
+Codex 本机实测（作者，2026-12-12，codex-cli 0.177.3，macOS）：
+- 只读和改文件两种模式、`-o` 取答案、`resume` 续接都跑通；经 `collab.py run codex` 派单和 `--resume` 续接也跑通。
+- 能看视频、听音频。测试用的是一段 12 秒的合成样片：两段画面各写一串字，配英文语音。用 `-i` 附上视频时，画面文字、切换时间和语音逐字都对；只在任务书里写路径、让它自己处理，也全对；`-i` 附 mp3，语音逐字全对。中文语音和其他平台没测。
+- `codex --search exec …` 能联网搜索，实测自己查到了官方发布页。
+
+使用要点：
+- 写代码、推算、数据分析是它的强项；事实、数值、出处这类知识类回答要回原文核对。
+- 官方系统卡提到，需要许可的场合它更容易不问就做下去。任务书的【范围】和【不做】要写清，改文件的单子回来必看 diff。
+- GPT-6.3 Astra 的力度可选 low、medium、high、xhigh、max、ultra、persistent，默认 medium（本机模型目录）。persistent 用于长时间连续工作的活。
+- 视频和音频理解是按套餐逐步开放的（Plus、Pro、Business、Enterprise 等），同一个账号在 ChatGPT 和 Codex 里也可能不一样（OpenAI 帮助中心的更新说明，已核对）。
+- 它和 Claude、Gemini 都不同家，适合当背靠背复核里的又一家。
 
 ## 二、跨家族分工的原则
 
@@ -67,9 +88,10 @@ X（推特）上的讨论、新闻热点、政策和法规动态、舆情、竞�
 | 某家的周额度用了八成以上 | 那家只接非它不可的活，其余挪给有余量的一家 |
 | 短周期额度（比如 5 小时窗口）快满了 | 不急的活先放一放，急的交给别家 |
 | 想用最贵的模型（Fable 一类） | 先看它单独的上限，紧了就先问用户 |
+| 你当主控的那家紧了 | 换到额度宽裕的一家开工当主控：主控自己最费额度 |
 | 几家都紧 | 停下来告诉用户，按轻重排队 |
 
-查额度的办法：`agy usage`；Claude Code 输入 `/usage`；Codex 输入 `/status`。具体以你的版本为准，脚本里的 `doctor --quota` 能查 agy。
+查额度的办法：`agy usage`；Claude Code 输入 `/usage`；Codex 输入 `/status`。具体以你的版本为准，脚本里的 `doctor --quota` 能查 agy。在一家的宿主里一般看不到别家的额度（比如在 Codex 里查不到 Claude 的用量），换边之前自己看一眼。
 
 ## 出处
 
@@ -83,3 +105,9 @@ X（推特）上的讨论、新闻热点、政策和法规动态、舆情、竞�
 - Claude Code 模型设置：https://code.claude.com/docs/en/model-config
 - 订阅里的 Fable 额度：https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan
 - WebDev Arena：https://lmarena.ai/leaderboard/webdev
+- GPT-6.3 Astra 发布文章：https://openai.com/index/introducing-gpt-6-3-astra/
+- GPT-6.3 Astra 系统卡：https://deploymentsafety.openai.com/gpt-6-3-astra
+- ChatGPT 更新说明（视频、音频理解的开放范围）：https://help.openai.com/en/articles/6825453-chatgpt-release-notes
+- Codex 联网搜索：https://learn.chatgpt.com/codex/web-search
+- Artificial Analysis 对 GPT-6.3 Astra 的评测（第三方）：https://artificialanalysis.ai/articles/gpt-6-3-astra-new-number-two-intelligence
+- VentureBeat 的发布报道（LVBench 分数，第三方）：https://venturebeat.com/technology/openai-launches-gpt-6-3-astra-with-native-audio-video-perception-and-24-hour-persistent-mode

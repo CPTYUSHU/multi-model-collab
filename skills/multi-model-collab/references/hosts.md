@@ -14,10 +14,12 @@
 ## Codex
 
 - **安装位置：** `~/.agents/skills/multi-model-collab/`（全局），或仓库里的 `.agents/skills/multi-model-collab/`。较早的版本用 `~/.codex/skills/`。
+- **桌面端：** ChatGPT 桌面应用里的 Codex 和命令行共用 `~/.codex`，同样读 `~/.codex/AGENTS.md`、`config.toml` 和 `~/.agents/skills/`（作者 2026-12-12 从桌面端的会话记录核对）。规则和技能在对话开始时读一次，改完要新开对话才生效。
 - **使用：** 任务匹配时会自动选用；也可以输入 `$multi-model-collab` 主动调用，或用 `/skills` 查看。
 - **沙箱（最常见的卡点）：** 调 agy、claude、grok 要联网，还要读它们在家目录下的登录信息和配置，这些在 Codex 默认的沙箱里通常做不到。第一次派单时 Codex 会请求在沙箱外运行，批准即可。只在你信任的目录里才考虑放宽整个会话的沙箱。
+  不想每次批准，可以在 `~/.codex/rules/default.rules` 里只放行派单这一条命令：`prefix_rule(pattern = ["python3", "<本技能目录的绝对路径>/scripts/collab.py"], decision = "allow")`。路径要和 Codex 实际写出的命令一字不差，写好后用 `codex execpolicy check -r ~/.codex/rules/default.rules python3 <同一个路径> run agy x` 核对能匹配上。放行以后这条命令整个跑在沙箱外，派出去的执行者也不受 Codex 沙箱约束。
 - **同家族：** 不要用 `collab.py run codex` 派给 Codex 自己。
-- **额度：** 输入 `/status` 查看（以你的版本为准）。
+- **额度：** 输入 `/status` 查看（以你的版本为准）。在 Codex 里看不到别家的额度。
 
 ## Antigravity（agy 当主控）
 

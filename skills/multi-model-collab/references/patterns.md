@@ -77,7 +77,8 @@ python3 collab.py review @review-brief.md --workers agy,codex --model agy=gemini
 
 - 大活之前看额度，各家怎么查见 routing.md 第三节。
 - 同一个模型先调力度（low → high → xhigh），再考虑换更贵的模型。
-- 某家紧了，把它擅长但别家也能做的活挪走，只留非它不可的（比如看视频只能 Gemini）。
+- 某家紧了，把它擅长但别家也能做的活挪走，只留非它不可的（比如几十份文档的通读比对留给 Gemini）。
+- 主控本身最费额度：哪家额度最宽裕，就优先在哪家开工当主控。
 - 用 agy 里的 Claude 模型可以省你自己的 Claude 额度，但它还是 Claude，不能拿来做异构复核。
 
 ## 什么时候不要协同
@@ -94,7 +95,7 @@ python3 collab.py review @review-brief.md --workers agy,codex --model agy=gemini
 1. 主控读代码，写重构方案（架构判断是主控的活）。方案拿给用户确认。
 2. 同时派出：
    - 安全审计交给 agy（Carbon）和 Codex，背靠背，只读。
-   - 补齐现有行为的测试交给 agy（Hydrogen），只准改 `tests/`。
+   - 补齐现有行为的测试交给 Codex，只准改 `tests/`。
 3. 主控合并两份审计：共识的问题写进重构任务书；有分歧的列给用户。
 4. 重构由主控自己做（或派给一家，任务书写清范围和"不做"），跑新补的测试。
 5. 最后再派一轮背靠背复核看 diff，合并意见，交付。

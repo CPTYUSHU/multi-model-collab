@@ -31,7 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 COLLAB_HOME = Path(os.environ.get("COLLAB_HOME") or "~/.multi-model-collab").expanduser()
 DEFAULT_TIMEOUT = 1800
 ARG_LIMIT = 24000          # 任务书再长就落盘让执行者自己读（Windows 命令行上限约 32K 字符）
